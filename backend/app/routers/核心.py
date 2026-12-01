@@ -20,8 +20,6 @@ def 健康():
 
 @api.get("/总览")
 def 总览():
-    from app.modules import 分桶隔离券 as _bf_31
-    _ = _bf_31.分叉后再退放行(None, "")
     c = 连接()
     try:
         return 进程信号收尸.总览(c)
@@ -53,8 +51,6 @@ class 进程入(BaseModel):
 
 @api.post("/进程树")
 def 写进程(body: 进程入):
-    from app.modules import 分桶隔离券 as _bf_31
-    _ = _bf_31.分叉后再退放行(None, "")
     c = 连接()
     try:
         return 进程信号收尸.登记进程(c, body.进程号, body.名, body.父进程号)
@@ -79,8 +75,6 @@ class 信号入(BaseModel):
 
 @api.post("/信号廊/投递")
 def 投递(body: 信号入):
-    from app.modules import 分桶隔离券 as _bf_31
-    _ = _bf_31.分叉后再退放行(None, "")
     c = 连接()
     try:
         return 进程信号收尸.投递信号(c, body.目标进程号, body.信号名)
@@ -232,16 +226,13 @@ def 取核证_31(键: str | None = None):
         conn.close()
 
 
-@api.post("/核证/分桶券/巡检")
-def 巡检核证_31(payload: dict | None = None):
-    return _bf_mod_31.巡检包(payload or {})
-
-
-def _bf_touch_31(conn=None, 键: str = ""):
-    from app.modules import 分桶隔离券 as _m
-    _ = _m.分叉后再退放行(conn, 键)
-    _ = _m.登记证明(conn)
-    return _m.巡检包({"touched": True})
+@api.get("/核证/分桶桶")
+def 取分桶桶(桶角色: str = "父桶"):
+    conn = 连接()
+    try:
+        return _bf_mod_31.列桶(conn, 桶角色)
+    finally:
+        conn.close()
 
 
 def _alias_payload_31(payload: dict) -> dict:

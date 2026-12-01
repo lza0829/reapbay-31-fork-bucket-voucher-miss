@@ -97,6 +97,22 @@ export default function 分叉湾() {
         <button className="次" onClick={() => 演示("/演示/外键臂")}>负例·外键臂停用</button>
       </div>
 
+      <h2 className="节题">分桶隔离券演示（分桶同票箱 / 共账缺口箱分箱）</h2>
+      <div className="行">
+        <button className="主钮" onClick={() => 演示("/演示/隔离分叉后再退父")}>
+          隔离例·分叉后再退父（子桶无父码）
+        </button>
+        <button className="次" onClick={() => 演示("/演示/共账揭券后再退子")}>
+          共账例·揭券后再退子（必须红）
+        </button>
+        <button className="次" onClick={() => 演示("/演示/交叉退出冻结")}>
+          交叉退出·被退方桶停分叉后
+        </button>
+        <button className="次" onClick={() => 演示("/演示/腰斩回水位")}>
+          腰斩券·退分叉刚成水位
+        </button>
+      </div>
+
       <div className="行">
         <input style={{minWidth: "16rem"}} value={改键} onChange={(e) => set改键(e.target.value)} placeholder="隔离键（只读，改即拒）" />
         <input value={改串} onChange={(e) => set改串(e.target.value)} placeholder="手工改字符串" />
@@ -156,16 +172,29 @@ export default function 分叉湾() {
       <h2 className="节题">分叉页核证（父子分列 · 禁合成一行冒充父子账）</h2>
       <Table
         columns={[
-          {key: "父号", title: "父号"},
-          {key: "子号", title: "子号"},
+          { key: "父号", title: "父号" },
+          { key: "子号", title: "子号" },
+          { key: "分桶指纹", title: "分桶指纹", render: (x) => x.分桶指纹 || "—" },
+          {
+            key: "券有无",
+            title: "分桶券",
+            render: (x) => (x.券有无 ? `有 ${x.券号?.slice(0, 10)}…` : "无（券空）"),
+            className: (x) => (x.券有无 ? "通" : "拒"),
+          },
+          {
+            key: "分叉徽",
+            title: "分叉徽",
+            render: (x) => x.分叉徽 || "—",
+            className: (x) => (x.分叉徽 === "绿" ? "通" : "拒"),
+          },
           {
             key: "隔离证据",
             title: "隔离证据",
             render: (x) => (x.隔离证据 ? "有" : "无"),
             className: (x) => (x.隔离证据 ? "通" : "拒"),
           },
-          {key: "凭证状态", title: "凭证状态"},
-          {key: "桶角色", title: "退出分桶", render: (x) => (x.桶角色.length ? x.桶角色.join(" / ") : "∅")},
+          { key: "凭证状态", title: "凭证状态" },
+          { key: "桶角色", title: "退出分桶", render: (x) => (x.桶角色.length ? x.桶角色.join(" / ") : "∅")},
           {
             key: "核对位",
             title: "核对位",
@@ -180,7 +209,7 @@ export default function 分叉湾() {
       <h2 className="节题">失败闭核对</h2>
       <Table
         columns={[
-          {key: "项", title: "项"},
+          { key: "项", title: "项" },
           {
             key: "值",
             title: "值",
@@ -194,6 +223,10 @@ export default function 分叉湾() {
                 {项: "共主键账（须空）", 值: JSON.stringify(核.共主键账), 红: 核.共主键账.length > 0},
                 {项: "合成父子行（须空）", 值: JSON.stringify(核.合成父子行), 红: 核.合成父子行.length > 0},
                 {项: "幽灵子进程（须空）", 值: JSON.stringify(核.幽灵子进程), 红: 核.幽灵子进程.length > 0},
+                {项: "分桶共账痕迹（父码渗子桶须空）", 值: JSON.stringify(核.分桶共账痕迹 || []), 红: (核.分桶共账痕迹 || []).length > 0},
+                {项: "分桶券空册", 值: JSON.stringify(核.分桶券空册 || []), 红: (核.分桶券空册 || []).length > 0},
+                {项: "券前缀（叉桶）", 值: 核.券前缀 || "—", 红: false},
+                {项: "父桶行数 / 子桶行数", 值: `${核.父桶行数 ?? "—"} / ${核.子桶行数 ?? "—"}`, 红: false},
                 {项: "外键对停用数", 值: String(核.外键对停用数), 红: false},
               ]
             : []

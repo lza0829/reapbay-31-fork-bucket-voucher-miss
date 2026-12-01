@@ -62,6 +62,19 @@ export default function 收尸验() {
         columns={[
           { key: "父号", title: "父号" },
           { key: "子号", title: "子号" },
+          { key: "分桶指纹", title: "分桶指纹", render: (r) => r.分桶指纹 || "—" },
+          {
+            key: "券有无",
+            title: "分桶券",
+            render: (r) => (r.券有无 ? "有" : "无（券空）"),
+            className: (r) => (r.券有无 ? "通" : "拒"),
+          },
+          {
+            key: "分叉徽",
+            title: "分叉徽",
+            render: (r) => r.分叉徽 || "—",
+            className: (r) => (r.分叉徽 === "绿" ? "通" : "拒"),
+          },
           { key: "隔离键", title: "隔离键" },
           {
             key: "隔离证据",
@@ -96,6 +109,8 @@ export default function 收尸验() {
                 { 项: "共主键账", 值: JSON.stringify(f.共主键账), 红: f.共主键账.length > 0 },
                 { 项: "合成父子行", 值: JSON.stringify(f.合成父子行), 红: f.合成父子行.length > 0 },
                 { 项: "幽灵子进程", 值: JSON.stringify(f.幽灵子进程), 红: f.幽灵子进程.length > 0 },
+                { 项: "分桶共账痕迹（父码渗子桶）", 值: JSON.stringify(f.分桶共账痕迹 || []), 红: (f.分桶共账痕迹 || []).length > 0 },
+                { 项: "分桶券空册", 值: JSON.stringify(f.分桶券空册 || []), 红: (f.分桶券空册 || []).length > 0 },
               ]
             : []
         }

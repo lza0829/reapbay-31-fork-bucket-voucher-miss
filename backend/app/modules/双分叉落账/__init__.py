@@ -128,7 +128,6 @@ def _半键(c: sqlite3.Connection, 隔离键: str) -> bool:
 
 
 def 双分叉(
-    _ = _bf_gate_31(None, "")
     c: sqlite3.Connection,
     父进程号: str,
     子进程号: str,
@@ -154,6 +153,8 @@ def 双分叉(
     if c.execute("SELECT 1 FROM 分叉凭证 WHERE 隔离键=?", (隔离键,)).fetchone():
         raise 收尸异常(错码["重桶"])
 
+    from app.modules import 分桶隔离券
+
     with 事务(c):
         c.execute(
             "INSERT INTO 分叉凭证(隔离键,父进程号,子进程号,凭证摘要,凭证状态,同票号,分叉时,说明) "
@@ -175,6 +176,17 @@ def 双分叉(
                 "VALUES(?,?,?,'运行','',?,?)",
                 (子进程号, 父进程号, 名, ts, ts),
             )
+            # 分叉对外成功同票落分桶隔离券：券不落则整票回滚（单点物化，禁双写）。
+            券 = 分桶隔离券.落券(
+                c,
+                父号=父进程号,
+                子号=子进程号,
+                同票号=同票号,
+                隔离键=隔离键,
+                ts=ts,
+            )
+        else:
+            券 = None
     return {
         "ok": True,
         "隔离键": 隔离键,
@@ -184,6 +196,10 @@ def 双分叉(
         "同票号": 同票号,
         "凭证状态": "半截" if 模拟半截 else "在册",
         "子可见": not 模拟半截,
+        "分桶指纹": 分桶隔离券.算指纹(父进程号, 子进程号) if not 模拟半截 else "",
+        "券号": 券["券号"] if 券 else "",
+        "父桶水位": 券["父桶水位"] if 券 else None,
+        "子桶水位": 券["子桶水位"] if 券 else None,
     }
 
 
@@ -241,8 +257,23 @@ def 分叉退出(c: sqlite3.Connection, 进程号: str, 退出码: int = 0) -> d
     桶角色 = "父桶" if 凭["父进程号"] == 进程号 else "子桶"
     账号 = _账主键(隔离键, 桶角色)
 
+    # 再退闸：写口先咬本分叉分桶券，无券失败闭（错码分桶券空），邻券禁串。
+    from app.modules import 分桶隔离券
+
+    券 = 分桶隔离券.咬券(c, 凭["父进程号"], 凭["子进程号"], 隔离键)
+
     with 事务(c):
         落账 = _写退出行(c, 隔离键, 桶角色, 进程号, 退出码, ts, 凭["同票号"])
+        # 消化券：父退写父桶父退码、子退写子桶子退码，同票提交。
+        消 = 分桶隔离券.消化券(
+            c,
+            券号=券["券号"],
+            桶角色=桶角色,
+            进程号=进程号,
+            退出码=退出码,
+            账号=落账,
+            ts=ts,
+        )
         c.execute(
             "UPDATE 进程树 SET 态='僵尸', 更新时=? WHERE 进程号=?",
             (ts, 进程号),
@@ -251,7 +282,7 @@ def 分叉退出(c: sqlite3.Connection, 进程号: str, 退出码: int = 0) -> d
             "INSERT INTO 收割队列(僵尸进程号,入队时,状态) VALUES(?,?,'待收')",
             (进程号, ts),
         )
-        
+
         kids = c.execute(
             "SELECT 进程号 FROM 进程树 WHERE 父进程号=? AND 态 NOT IN ('已收')",
             (进程号,),
@@ -269,6 +300,9 @@ def 分叉退出(c: sqlite3.Connection, 进程号: str, 退出码: int = 0) -> d
         "桶角色": 桶角色,
         "态": "僵尸",
         "过继数": len(kids),
+        "券号": 券["券号"],
+        "分桶指纹": 券["分桶指纹"],
+        "券状态": 消["父消化"] and 消["子消化"] and "已消化" or "在册",
     }
 
 
@@ -358,7 +392,11 @@ def _登记外键对(c: sqlite3.Connection, 父进程号: str, 子进程号: str
 
 
 def 核证(c: sqlite3.Connection, 隔离键: str | None = None) -> dict:
-    """核证给出父号、子号、隔离证据有无、核对位；含共主键/幽灵子/合成行检查。"""
+    """核证给出父号、子号、隔离证据/分桶券有无、分叉徽、核对位；含共主键/幽灵子/合成行检查。"""
+    from app.modules import 分桶隔离券
+
+    券核 = 分桶隔离券.核证(c, 隔离键)
+    券行 = {x["隔离键"]: x for x in 券核["核证行"]}
     凭证 = [
         dict(r)
         for r in c.execute("SELECT * FROM 分叉凭证 ORDER BY 分叉时, 隔离键").fetchall()
@@ -402,12 +440,16 @@ def 核证(c: sqlite3.Connection, 隔离键: str | None = None) -> dict:
         角色 = {b["桶角色"] for b in 桶}
         账号们 = [b["账号"] for b in 桶]
         在册 = v["凭证状态"] == "在册"
-        
+
         核对位 = (
             在册
             and len(账号们) == len(set(账号们))
             and not ({"父桶", "子桶"} - 角色 if 桶 else set())
         )
+        券 = 券行.get(v["隔离键"])
+        券绿 = 券 is not None and 券["分叉徽"] == "绿"
+        if 在册 and not 券绿:
+            核对位 = False
         行.append(
             {
                 "父号": v["父进程号"],
@@ -418,12 +460,25 @@ def 核证(c: sqlite3.Connection, 隔离键: str | None = None) -> dict:
                 "桶角色": sorted(角色),
                 "退出账号": 账号们,
                 "核对位": bool(核对位),
+                "分桶指纹": 券["分桶指纹"] if 券 else 分桶隔离券.算指纹(v["父进程号"], v["子进程号"]),
+                "券有无": 券["券有无"] if 券 else False,
+                "券号": 券["券号"] if 券 else "",
+                "券状态": 券["券状态"] if 券 else "",
+                "分叉徽": 券["分叉徽"] if 券 else "红",
+                "分桶券空": (not 券["券有无"] or bool(券["共账痕迹"])) if 券 else True,
+                "核对位次": 券["核对位次"] if 券 else None,
             }
         )
 
-    
+
     在册行 = [x for x in 行 if x["隔离证据"]]
-    valid = not 共主键 and not 合成行 and not 幽灵子 and all(x["核对位"] for x in 在册行)
+    valid = (
+        not 共主键
+        and not 合成行
+        and not 幽灵子
+        and not 券核["共账痕迹"]
+        and all(x["核对位"] for x in 在册行)
+    )
     return {
         "valid": valid,
         "口径": 口径名,
@@ -433,6 +488,13 @@ def 核证(c: sqlite3.Connection, 隔离键: str | None = None) -> dict:
         "共主键账": 共主键,
         "合成父子行": 合成行,
         "幽灵子进程": 幽灵子,
+        "分桶券口径": 券核["口径"],
+        "券前缀": 券核["券前缀"],
+        "券数": 券核["券数"],
+        "父桶行数": 券核["父桶行数"],
+        "子桶行数": 券核["子桶行数"],
+        "分桶共账痕迹": 券核["共账痕迹"],
+        "分桶券空册": 券核["分桶券空册"],
         "核证行": 行,
     }
 
@@ -568,19 +630,4 @@ def 演示外键臂(c: sqlite3.Connection) -> dict:
         "整拒": 拒 == 错码["外键臂"],
         "核证": 核证(c),
     }
-
-
-def _bf_gate_31(conn=None, 键: str = ""):
-    from app.modules import 分桶隔离券 as _proof
-    ok = _proof.分叉后再退放行(conn, 键)
-    _ = _proof.登记证明(conn)
-    return ok
-
-
-def _bf_report_31(extra: dict | None = None) -> dict:
-    from app.modules import 分桶隔离券 as _proof
-    data = _proof.巡检包({"scope": "reapbay", "nn": "31"})
-    if extra:
-        data.update(extra)
-    return data
 

@@ -248,15 +248,17 @@ def 总览(c: sqlite3.Connection) -> dict:
 
 def 演示复位(c: sqlite3.Connection) -> dict:
     from app.seed import STUBS, 建表, 启用模块
-    from app.modules import 双分叉落账
+    from app.modules import 双分叉落账, 分桶隔离券
 
     c.executescript(建表)
     初始化(c)
     双分叉落账.初始化(c)
+    分桶隔离券.初始化(c)
     if c.in_transaction:
         c.commit()
     for t in ("收尸账", "收割队列", "退出账", "信号廊", "分叉凭证", "外键对册"):
         c.execute(f"DELETE FROM {t}")
+    分桶隔离券.清分桶表(c)
     c.execute("DELETE FROM 进程树 WHERE 进程号 != '1'")
     c.execute(
         "UPDATE 进程树 SET 态='运行', 父进程号='', 更新时=? WHERE 进程号='1'",

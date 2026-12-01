@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 
 from app.db import 连接
-from app.modules import 进程信号收尸, 双分叉落账
+from app.modules import 进程信号收尸, 双分叉落账, 分桶隔离券
 
 
-启用模块 = {双分叉落账.名}
+启用模块 = {双分叉落账.名, 分桶隔离券.名}
 
 STUBS = [
     "信号掩码继承",
@@ -28,13 +28,6 @@ STUBS = [
 ]
 
 建表 = """
-CREATE TABLE IF NOT EXISTS 分桶隔离券表 (
-  编号 INTEGER PRIMARY KEY AUTOINCREMENT,
-  父号 TEXT, 子号 TEXT, 分桶指纹 TEXT, 券号 TEXT, 状态 TEXT,
-  时刻 TEXT NOT NULL DEFAULT '',
-  载荷 TEXT NOT NULL DEFAULT '{}'
-);
-
 CREATE TABLE IF NOT EXISTS 进程树 (
   进程号 TEXT PRIMARY KEY,
   父进程号 TEXT NOT NULL DEFAULT '',
@@ -82,6 +75,7 @@ def 初始化库() -> None:
     c.executescript(建表)
     进程信号收尸.初始化(c)
     双分叉落账.初始化(c)
+    分桶隔离券.初始化(c)
     for 名 in STUBS:
         if 名 not in 启用模块:
             c.execute("INSERT OR IGNORE INTO 空桩(名,状态) VALUES(?, '空桩')", (名,))
